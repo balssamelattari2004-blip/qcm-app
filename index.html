@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>QCM Generator</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#6D28D9">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+  :root{
+    --bg:#0f0b1a; --card:#191330; --accent:#8b5cf6; --accent2:#22d3ee;
+    --text:#f1eefc; --muted:#9c94b8; --good:#34d399; --bad:#f87171;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    background:radial-gradient(circle at top, #241b3f, var(--bg));
+    color:var(--text); min-height:100vh; padding-bottom:40px;
+  }
+  header{
+    padding:24px 20px 16px; text-align:center;
+  }
+  header h1{
+    margin:0; font-size:1.6rem; background:linear-gradient(90deg,var(--accent),var(--accent2));
+    -webkit-background-clip:text; background-clip:text; color:transparent; font-weight:800;
+  }
+  header p{color:var(--muted); margin:6px 0 0; font-size:.9rem;}
+  .container{max-width:600px; margin:0 auto; padding:0 16px;}
+  .card{
+    background:var(--card); border:1px solid #2c2450; border-radius:18px;
+    padding:20px; margin-top:16px; box-shadow:0 8px 24px rgba(0,0,0,.25);
+  }
+  .drop{
+    border:2px dashed #3f3568; border-radius:16px; padding:28px 16px; text-align:center;
+    cursor:pointer; transition:.2s;
+  }
+  .drop:active{background:#221c40;}
+  .drop svg{width:36px;height:36px;stroke:var(--accent2);}
+  .drop p{margin:10px 0 0; color:var(--muted); font-size:.9rem;}
+  input[type=file]{display:none;}
+  button{
+    background:linear-gradient(90deg,var(--accent),#a855f7); color:white; border:none;
+    padding:14px 20px; border-radius:12px; font-size:1rem; font-weight:600; width:100%;
+    cursor:pointer; margin-top:14px; transition:.15s;
+  }
+  button:disabled{opacity:.4;}
+  button.secondary{background:#2c2450;}
+  .row{display:flex; gap:10px;}
+  .row button{flex:1;}
+  label.opt{display:flex; align-items:center; justify-content:space-between; margin-top:12px; font-size:.9rem; color:var(--muted);}
+  input[type=range]{width:140px;}
+  .status{color:var(--muted); font-size:.85rem; text-align:center; margin-top:10px; min-height:18px;}
+  .question{margin-bottom:22px;}
+  .qtext{font-weight:600; margin-bottom:10px; line-height:1.4;}
+  .choice{
+    display:block; width:100%; text-align:left; background:#1f1a3a; border:1px solid #352c5c;
+    color:var(--text); padding:12px 14px; border-radius:12px; margin-bottom:8px; font-size:.95rem;
+  }
+  .choice.correct{background:rgba(52,211,153,.15); border-color:var(--good); color:var(--good);}
+  .choice.wrong{background:rgba(248,113,113,.15); border-color:var(--bad); color:var(--bad);}
+  .choice:disabled{opacity:1;}
+  .progress{height:6px; background:#2c2450; border-radius:4px; overflow:hidden; margin-bottom:16px;}
+  .progress div{height:100%; background:linear-gradient(90deg,var(--accent),var(--accent2)); transition:.3s;}
+  .score{text-align:center; font-size:1.4rem; font-weight:800; margin:10px 0;}
+  .hidden{display:none;}
+  footer{text-align:center; color:#5c5482; font-size:.75rem; margin-top:30px;}
+  .badge{display:inline-block; background:#2c2450; color:var(--accent2); font-size:.75rem; padding:3px 10px; border-radius:20px; margin-bottom:8px;}
+</style>
+</head>
+<body>
+<header>
+  <h1>QCM Generator</h1>
+  <p>Transforme tes résumés PDF en quiz interactifs</p>
+</header>
+
+<div class="container">
+
+  <div class="card" id="uploadCard">
+    <div class="drop" id="drop">
+      <svg fill="none" viewBox="0 0 24 24" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M12 16.5V9.75m0 0 3 3m-3-3-3 3M6.75 19.5a4.5 4.5 0 0 1-1.41-8.775 5.25 5.25 0 0 1 10.233-2.33 3 3 0 0 1 3.758 3.848A3.752 3.752 0 0 1 18 19.5H6.75Z"/></svg>
+      <p>Touche pour choisir ton PDF de résumé</p>
+    </div>
+    <input type="file" id="fileInput" accept="application/pdf">
+    <label class="opt">Nombre de questions
+      <input type="range" id="qCount" min="3" max="20" value="8">
+      <span id="qCountVal">8</span>
+    </label>
+    <button id="genBtn" disabled>Générer le QCM</button>
+    <div class="status" id="status"></div>
+  </div>
+
+  <div class="card hidden" id="quizCard">
+    <div class="badge" id="qBadge">Question 1</div>
+    <div class="progress"><div id="progressBar" style="width:0%"></div></div>
+    <div id="quizArea"></div>
+    <div class="row">
+      <button class="secondary" id="restartBtn">Recommencer</button>
+      <button id="nextBtn">Suivant</button>
+    </div>
+  </div>
+
+  <div class="card hidden" id="resultCard">
+    <div class="score" id="scoreText"></div>
+    <div class="status" id="scoreDetail"></div>
+    <button id="redoBtn">Refaire ce quiz</button>
+    <button class="secondary" id="newBtn">Nouveau PDF</button>
+  </div>
+
+</div>
+
+<footer>100% gratuit · fonctionne hors-ligne · aucune donnée envoyée</footer>
+
+<script>
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+const drop = document.getElementById('drop');
+const fileInput = document.getElementById('fileInput');
+const genBtn = document.getElementById('genBtn');
+const statusEl = document.getElementById('status');
+const qCount = document.getElementById('qCount');
+const qCountVal = document.getElementById('qCountVal');
+
+let extractedText = "";
+let questions = [];
+let currentQ = 0;
+let userAnswers = [];
+
+qCount.addEventListener('input', ()=> qCountVal.textContent = qCount.value);
+drop.addEventListener('click', ()=> fileInput.click());
+
+fileInput.addEventListener('change', async (e)=>{
+  const file = e.target.files[0];
+  if(!file) return;
+  statusEl.textContent = "Lecture du PDF...";
+  genBtn.disabled = true;
+  try{
+    const buf = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({data: buf}).promise;
+    let text = "";
+    for(let i=1;i<=pdf.numPages;i++){
+      const page = await pdf.getPage(i);
+      const content = await page.getTextContent();
+      text += content.items.map(it=>it.str).join(" ") + "\n";
+    }
+    extractedText = text;
+    statusEl.textContent = `PDF chargé (${pdf.numPages} page${pdf.numPages>1?'s':''}). Prêt à générer.`;
+    genBtn.disabled = false;
+  }catch(err){
+    statusEl.textContent = "Erreur de lecture du PDF. Réessaie.";
+    console.error(err);
+  }
+});
+
+genBtn.addEventListener('click', ()=>{
+  const n = parseInt(qCount.value);
+  questions = generateQuestions(extractedText, n);
+  if(questions.length === 0){
+    statusEl.textContent = "Pas assez de contenu exploitable dans ce PDF.";
+    return;
+  }
+  currentQ = 0;
+  userAnswers = new Array(questions.length).fill(null);
+  document.getElementById('uploadCard').classList.add('hidden');
+  document.getElementById('quizCard').classList.remove('hidden');
+  document.getElementById('resultCard').classList.add('hidden');
+  renderQuestion();
+});
+
+// ---------- MCQ generation ----------
+const STOPWORDS = new Set(("le la les un une des de du au aux et ou mais donc or ni car ce cet cette ces son sa ses leur leurs " +
+"que qui quoi dont où est sont était étaient être avoir a ont pour par avec sans sur sous dans en vers chez entre " +
+"the a an of to in on at for with and or but is are was were be been this that these those his her its their " +
+"il elle ils elles je tu nous vous on ne pas plus tout tous toute toutes comme ainsi alors donc aussi très").split(" "));
+
+function splitSentences(text){
+  return text.replace(/\s+/g," ")
+    .split(/(?<=[.!?])\s+(?=[A-ZÀ-Ý])/)
+    .map(s=>s.trim())
+    .filter(s=> s.length > 40 && s.length < 240 && /[a-zA-ZÀ-ÿ]/.test(s));
+}
+
+function extractKeyword(sentence){
+  const words = sentence.match(/[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'-]{3,}/g) || [];
+  const candidates = words.filter(w => !STOPWORDS.has(w.toLowerCase()) && w.length > 4);
+  if(candidates.length===0) return null;
+  candidates.sort((a,b)=> b.length - a.length);
+  return candidates[0];
+}
+
+function generateQuestions(text, n){
+  const sentences = splitSentences(text);
+  const pool = [];
+  const usedKeywords = new Set();
+
+  for(const s of sentences){
+    const kw = extractKeyword(s);
+    if(!kw) continue;
+    const kwLower = kw.toLowerCase();
+    if(usedKeywords.has(kwLower)) continue;
+    const regex = new RegExp("\\b"+kw.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+"\\b","i");
+    if(!regex.test(s)) continue;
+    const blanked = s.replace(regex, "______");
+    pool.push({sentence:s, keyword:kw, question:blanked});
+    usedKeywords.add(kwLower);
+  }
+
+  // build distractor pool from all keywords
+  const allKeywords = pool.map(p=>p.keyword);
+
+  const shuffled = pool.sort(()=>Math.random()-0.5).slice(0, n);
+
+  return shuffled.map(item=>{
+    let distractors = allKeywords.filter(k=> k.toLowerCase() !== item.keyword.toLowerCase());
+    distractors = [...new Set(distractors.map(d=>d))].sort(()=>Math.random()-0.5).slice(0,3);
+    while(distractors.length < 3){
+      distractors.push("Aucune de ces réponses");
+    }
+    const choices = [...distractors, item.keyword].sort(()=>Math.random()-0.5);
+    return {
+      question: item.question,
+      choices,
+      answer: item.keyword
+    };
+  });
+}
+
+// ---------- Quiz rendering ----------
+const quizArea = document.getElementById('quizArea');
+const qBadge = document.getElementById('qBadge');
+const progressBar = document.getElementById('progressBar');
+const nextBtn = document.getElementById('nextBtn');
+
+function renderQuestion(){
+  const q = questions[currentQ];
+  qBadge.textContent = `Question ${currentQ+1} / ${questions.length}`;
+  progressBar.style.width = `${(currentQ)/questions.length*100}%`;
+  quizArea.innerHTML = `<div class="question">
+    <div class="qtext">${q.question}</div>
+    ${q.choices.map((c,i)=>`<button class="choice" data-i="${i}">${c}</button>`).join("")}
+  </div>`;
+  nextBtn.textContent = currentQ === questions.length-1 ? "Voir le résultat" : "Suivant";
+  nextBtn.disabled = true;
+
+  quizArea.querySelectorAll('.choice').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      if(userAnswers[currentQ] !== null) return;
+      const chosen = btn.textContent;
+      userAnswers[currentQ] = chosen;
+      quizArea.querySelectorAll('.choice').forEach(b=>{
+        b.disabled = true;
+        if(b.textContent === q.answer) b.classList.add('correct');
+        else if(b === btn) b.classList.add('wrong');
+      });
+      nextBtn.disabled = false;
+    });
+  });
+}
+
+nextBtn.addEventListener('click', ()=>{
+  if(currentQ < questions.length-1){
+    currentQ++;
+    renderQuestion();
+  } else {
+    showResults();
+  }
+});
+
+document.getElementById('restartBtn').addEventListener('click', ()=>{
+  currentQ = 0;
+  userAnswers = new Array(questions.length).fill(null);
+  renderQuestion();
+});
+
+function showResults(){
+  document.getElementById('quizCard').classList.add('hidden');
+  document.getElementById('resultCard').classList.remove('hidden');
+  const correct = questions.filter((q,i)=> userAnswers[i] === q.answer).length;
+  document.getElementById('scoreText').textContent = `${correct} / ${questions.length}`;
+  const pct = Math.round(correct/questions.length*100);
+  document.getElementById('scoreDetail').textContent = `${pct}% de bonnes réponses`;
+}
+
+document.getElementById('redoBtn').addEventListener('click', ()=>{
+  currentQ = 0;
+  userAnswers = new Array(questions.length).fill(null);
+  document.getElementById('resultCard').classList.add('hidden');
+  document.getElementById('quizCard').classList.remove('hidden');
+  renderQuestion();
+});
+
+document.getElementById('newBtn').addEventListener('click', ()=>{
+  document.getElementById('resultCard').classList.add('hidden');
+  document.getElementById('uploadCard').classList.remove('hidden');
+  statusEl.textContent = "";
+  fileInput.value = "";
+  genBtn.disabled = true;
+});
+</script>
+</body>
+</html>
